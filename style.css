@@ -128,7 +128,7 @@ svg { display: block; }
 #setup, #battle { display: none; flex: 1; min-height: 0; }
 body[data-screen="setup"] #setup { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 #setup-board { flex: 0 1 auto; min-height: 0; width: 100%; display: flex; justify-content: center; }
-#setup-board svg { width: 100%; max-width: 640px; height: auto; max-height: calc(100dvh - 218px); }
+#setup-board svg { width: 100%; max-width: 640px; height: auto; max-height: calc(100dvh - 240px); }
 .setup-side { display: grid; gap: 10px; width: min(100%, 420px); flex: none; }
 .hint { color: var(--soft); font-size: 15px; text-align: center; text-wrap: balance; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -159,8 +159,8 @@ figure { min-width: 0; }
 figcaption { text-align: center; font-size: 14px; color: var(--soft); }
 .board { border-radius: 10px; transition: opacity .25s; }
 .board svg { width: 100%; margin: 0 auto; }
-#enemy svg { max-height: calc(100dvh - 300px); cursor: crosshair; }
-#mine svg { max-height: min(330px, calc(100dvh - 60px - 56px - min(100vw - 16px, 804px, 100dvh - 300px))); }
+#enemy svg { max-height: calc(100dvh - 320px); cursor: crosshair; }
+#mine svg { max-height: min(330px, calc(100dvh - 80px - 56px - min(100vw - 16px, 804px, 100dvh - 320px))); }
 .dim .board { opacity: .62; }
 .focus .sea { stroke: var(--accent); stroke-width: 1.4; }
 .focus figcaption { color: var(--accent); font-weight: 700; }
@@ -175,11 +175,11 @@ figcaption { text-align: center; font-size: 14px; color: var(--soft); }
 @media (orientation: landscape) {
   body[data-screen="setup"] #setup { flex-direction: row; gap: 20px; }
   #setup-board { flex: 0 1 auto; width: auto; }
-  #setup-board svg { width: min(calc((100dvh - 80px) * 1.38), 100vw - 240px); max-width: none; max-height: calc(100dvh - 76px); }
+  #setup-board svg { width: min(calc((100dvh - 100px) * 1.38), 100vw - 240px); max-width: none; max-height: calc(100dvh - 96px); }
   .setup-side { width: 200px; }
   .setup-side .row { grid-template-columns: 1fr; }
   body[data-screen="battle"] #battle {
-    --b: min(calc((100vw - 170px) / 2), calc(100dvh - 92px));
+    --b: min(calc((100vw - 170px) / 2), calc(100dvh - 112px));
     grid-template: "enemy mine side" auto / var(--b) var(--b) minmax(112px, 190px);
     justify-content: center;
     align-items: center;
@@ -189,14 +189,14 @@ figcaption { text-align: center; font-size: 14px; color: var(--soft); }
 }
 
 /* Сообщения */
-#net, #toast {
+#net { flex: none; height: 20px; margin-top: -6px; text-align: center; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+#toast {
   position: fixed; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: calc(100vw - 24px);
   padding: 10px 18px; border-radius: 12px;
   background: var(--ink); color: var(--bg);
   text-align: center; font-size: 16px; font-weight: 600; z-index: 5;
 }
-#net { bottom: max(10px, env(safe-area-inset-bottom)); pointer-events: none; }
 #toast { top: max(64px, env(safe-area-inset-top)); }
 #fly { position: fixed; inset: 0; pointer-events: none; display: grid; place-items: center; z-index: 6; }
 #fly span { grid-area: 1 / 1; font-size: 110px; line-height: 1; animation: fly 1.8s ease-out forwards; }

@@ -1,7 +1,7 @@
 import { FLEET, gridOf, remaining, sunkBy, randomFleet } from './game.js';
 import { Match } from './match.js';
 import { pickShot } from './ai.js';
-import { Link, newCode, newToken, cleanCode, isCode } from './net.js';
+import { Link, newCode, newToken, cleanCode, isCode } from './relay.js';
 import { Board, Setup, shipSvg, fleetSvg } from './ui.js';
 import { play, isMuted, toggleMuted } from './sound.js';
 
@@ -58,8 +58,11 @@ function open(s) {
   } else {
     link = new Link({
       role: ses.mode, code: ses.code, token,
-      admit, onOpen: () => { ses.joined = true; save(); sendState(); render(); },
-      onData, onStatus: (st) => { net = st; render(); },
+      guest: () => ses.guest, admit,
+      state: () => ses.match.snapshot(),
+      onJoined: () => { if (!ses.joined) { ses.joined = true; save(); render(); } },
+      onState, onEmoji: (i) => { if (EMOJI[i]) fly(EMOJI[i]); },
+      onStatus: (st) => { net = st; render(); },
     });
   }
   keepAwake();
@@ -89,11 +92,12 @@ function join(code) {
   open({ mode: 'guest', code, joined: false, match: new Match(1) });
 }
 
-/** Пускаем первого гостя; до начала боя место может занять другое устройство. */
-function admit(guest, live) {
-  if (ses.guest === guest) return true;
-  if (ses.guest && (live || ses.match.s.log.length)) return false;
-  if (ses.guest) ses.match.forgetOpponent();
+/** Гость занимает место; до первого выстрела его может сменить другое устройство. */
+function admit(guest, replace) {
+  if (replace) {
+    if (ses.match.s.log.length) return false;
+    ses.match.forgetOpponent();
+  }
   ses.guest = guest;
   save();
   return true;
@@ -114,24 +118,18 @@ document.addEventListener('visibilitychange', keepAwake);
 
 // --- Обмен -----------------------------------------------------------------
 
-function sendState() { link?.send({ t: 'state', s: ses.match.snapshot() }); }
-
-function onData(m) {
-  if (m.t === 'state') {
-    let reply = false;
-    try { reply = ses.match.receive(m.s); } catch { /* испорченное сообщение */ }
-    save();
-    if (reply) sendState();
-    render();
-  } else if (m.t === 'emoji' && EMOJI[m.i]) {
-    fly(EMOJI[m.i]);
-  }
+function onState(s) {
+  let reply = false;
+  try { reply = ses.match.receive(s); } catch { /* испорченное сообщение */ }
+  save();
+  if (reply) link.publish();
+  render();
 }
 
 /** Моё состояние изменилось: сохранить, отправить, перерисовать. */
 function changed() {
   save();
-  if (ses.bot) botSync(); else sendState();
+  if (ses.bot) botSync(); else link.publish();
   render();
 }
 
@@ -161,7 +159,7 @@ function botSync() {
 // --- Экраны ----------------------------------------------------------------
 
 const enemy = new Board($('#enemy .board'), 'Поле соперника', (x, y) => {
-  if (!ses || (link && !link.live)) return toast('Нет связи с соперником');
+  if (!ses || (link && !link.up)) return toast('Нет связи');
   if (ses.match.fire(x, y)) changed();
 });
 const mine = new Board($('#mine .board'), 'Моё поле');
@@ -177,17 +175,27 @@ function show(name) {
   document.body.dataset.screen = name;
   if (name === 'home') {
     $('#b-resume').hidden = !load();
-    $('#net').hidden = true;
   }
 }
 
+// Пока второй игрок не вошёл
+const LOBBY_TEXT = {
+  waiting: 'Комната готова. Жду второго игрока…',
+  offline: 'Нет связи с сервером игры. Проверь интернет или отключи VPN и блокировщик рекламы. Пробую ещё…',
+};
+const JOIN_TEXT = {
+  connecting: 'Подключаюсь…',
+  nohost: 'Игры с таким кодом нет. Проверь код или создай новую игру.',
+  busy: 'В этой комнате уже играют двое. Создай новую игру.',
+  offline: LOBBY_TEXT.offline,
+};
+// Во время игры
 const NET_TEXT = {
   connecting: 'Подключаюсь…',
-  waiting: 'Жду второго игрока…',
-  nohost: 'Создатель игры сейчас не на связи. Пусть вернётся в игру и держит её на экране. Не закрывай страницу: войдёшь автоматически.',
-  lost: 'Связь прервалась, восстанавливаю…',
-  failed: 'Не получается соединиться. Попробуйте подключить оба устройства к Wi-Fi. Пробую ещё…',
-  busy: 'В этой комнате уже играют двое. Создай новую игру.',
+  offline: 'Нет связи, восстанавливаю…',
+  away: 'Соперник отошёл. Партия сохранена.',
+  nohost: 'Комната закрыта. Создай новую игру.',
+  busy: 'Место занято. Создай новую игру.',
 };
 
 function render() {
@@ -201,24 +209,19 @@ function render() {
       const opened = net === 'waiting';
       $('#code').textContent = opened ? ses.code : '•••••';
       $('#b-share').disabled = !opened;
-      $('#lobby-status').textContent = {
-        waiting: 'Комната открыта. Жду второго игрока… Отправив ссылку, вернись сюда и не гаси экран: иначе второй игрок не сможет войти.',
-        failed: 'Комната не открывается: нет связи с сервером игры. Попробуй другую сеть, отключи VPN или блокировщик рекламы. Пробую ещё…',
-      }[net] || 'Открываю комнату…';
+      $('#lobby-status').textContent = LOBBY_TEXT[net] || 'Открываю комнату…';
       show('lobby');
     } else {
       $('#join-title').textContent = 'Вход в игру';
       $('#join-code').value = ses.code;
-      $('#join-status').textContent = NET_TEXT[net] || '';
+      $('#join-status').textContent = JOIN_TEXT[net] || '';
       show('join');
     }
     return;
   }
 
-  const online = ses.mode === 'bot' || net === 'online';
-  const bar = $('#net');
-  bar.hidden = online;
-  bar.textContent = { nohost: 'Соперник не в сети, жду…', waiting: 'Соперник не в сети, жду…' }[net] || NET_TEXT[net] || '';
+  const online = ses.mode === 'bot' || !!link?.up;
+    $('#net').textContent = NET_TEXT[net] || '';
 
   if (s.g !== seen.g) { // началась новая партия
     seen = { g: s.g, log: 0, turn: null };
@@ -330,6 +333,7 @@ $('#join-form').onsubmit = (e) => {
 document.querySelectorAll('.b-home').forEach((b) => {
   b.onclick = () => {
     const unused = ses && !ses.joined;
+    if (unused) link?.forget();
     close();
     if (unused) store.del(KEY); // комната, куда никто не пришёл
     show('home');
@@ -357,8 +361,8 @@ EMOJI.forEach((e, i) => {
   const b = document.createElement('button');
   b.textContent = e;
   b.onclick = () => {
-    if (!link?.live) return toast('Нет связи с соперником');
-    link.send({ t: 'emoji', i });
+    if (!link?.live) return toast('Соперник отошёл');
+    link.emoji(i);
     fly(e);
   };
   $('#emojis').append(b);
