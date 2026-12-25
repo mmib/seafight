@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Морской бой</title>
+<meta name="description" content="Морской бой для двоих через интернет">
+<meta name="theme-color" content="#dcebf2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c2233" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="home">
+
+<main id="home" class="screen menu">
+  <svg class="hero" viewBox="-4 -14 108 42" aria-hidden="true"></svg>
+  <h1>Морской бой</h1>
+  <div class="stack">
+    <button id="b-resume" class="primary" hidden>Продолжить игру</button>
+    <button id="b-create" class="primary">Создать игру</button>
+    <button id="b-join">Войти по коду</button>
+    <button id="b-bot">Против компьютера</button>
+  </div>
+</main>
+
+<main id="lobby" class="screen menu">
+  <h2>Отправь ссылку второму игроку</h2>
+  <p>или продиктуй код:</p>
+  <output id="code" class="code"></output>
+  <div class="stack">
+    <button id="b-share" class="primary">Поделиться ссылкой</button>
+    <button class="b-home">В меню</button>
+  </div>
+  <p id="lobby-status" class="status" role="status"></p>
+</main>
+
+<main id="join" class="screen menu">
+  <h2 id="join-title">Введи код игры</h2>
+  <form id="join-form" class="stack">
+    <input id="join-code" class="code" aria-label="Код игры" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+    <button class="primary">Войти</button>
+    <button type="button" class="b-home">В меню</button>
+  </form>
+  <p id="join-status" class="status" role="status"></p>
+</main>
+
+<main id="game" class="screen">
+  <header>
+    <button class="b-exit icon" aria-label="В меню"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+    <div id="banner" role="status"></div>
+    <button id="b-sound" class="icon" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+  </header>
+
+  <section id="setup">
+    <div id="setup-board"></div>
+    <div class="setup-side">
+      <p class="hint">Перетащи корабль на поле. Тап по кораблю повернёт его.</p>
+      <div class="row">
+        <button id="b-random">Случайно</button>
+        <button id="b-clear">Очистить</button>
+      </div>
+      <button id="b-ready" class="primary">Готов</button>
+    </div>
+  </section>
+
+  <section id="battle">
+    <figure id="enemy"><div class="board"></div><figcaption>Поле соперника</figcaption></figure>
+    <figure id="mine"><div class="board"></div><figcaption>Моё поле</figcaption></figure>
+    <div id="side">
+      <div id="fleet"></div>
+      <div id="emojis" aria-label="Отправить смайлик"></div>
+      <div id="result">
+        <p id="score"></p>
+        <button id="b-rematch" class="primary">Реванш</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="net" role="status" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="fly" aria-hidden="true"></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
