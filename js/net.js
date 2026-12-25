@@ -172,7 +172,7 @@ export class Link {
 
   _retry(delay = 3000, countFail = true) {
     if (this.stopped || this.retryT) return;
-    if (countFail && ++this.fails >= 4) this._status('failed');
+    if (countFail && ++this.fails >= (this.o.role === 'host' ? 2 : 4)) this._status('failed');
     this.retryT = setTimeout(() => { this.retryT = null; this._boot(); }, delay);
   }
 
@@ -186,6 +186,8 @@ export class Link {
       if (now - this.lastSeen > DEAD) this._drop();
     } else if (this.o.role === 'guest') {
       if (now - this.bootAt > CONNECT_TIMEOUT) this._retry(0);
+    } else if (!this.peer?.open && now - this.bootAt > CONNECT_TIMEOUT) {
+      this._retry(0); // сервер знакомств не отвечает
     } else if (now - this.bootAt > HOST_REFRESH && now - (this.incomingAt || 0) > CONNECT_TIMEOUT) {
       this._boot(); // сокет мог незаметно умереть
     }
