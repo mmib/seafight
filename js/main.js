@@ -1,24 +1,12 @@
 import { FLEET, gridOf, remaining, sunkBy, randomFleet } from './game.js';
 import { Match } from './match.js';
 import { pickShot } from './ai.js';
-import { Link, newCode, newToken, cleanCode, isCode } from './relay.js';
+import { Link, newCode } from './relay.js';
 import { Board, Setup, shipSvg, fleetSvg } from './ui.js';
-import { play, isMuted, toggleMuted } from './sound.js';
+import { play } from './sound.js';
+import { $, EMOJI, store, token, toast, fly, awake, roomScreen, wireRoom, wireCommon, roomInHash, NET_TEXT } from './common.js';
 
-const $ = (s) => document.querySelector(s);
-const EMOJI = ['😀', '😂', '😮', '😭', '👍', '🔥'];
 const KEY = 'seafight:session';
-const TOKEN = 'seafight:token';
-
-// --- Хранилище -------------------------------------------------------------
-
-const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* игра идёт и без сохранения */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* не страшно */ } },
-};
-const token = store.get(TOKEN) || newToken();
-store.set(TOKEN, token);
 
 /** Текущая игра: {mode: 'host'|'guest'|'bot', code, guest, joined, match, bot} */
 let ses = null;
@@ -65,7 +53,7 @@ function open(s) {
       onStatus: (st) => { net = st; render(); },
     });
   }
-  keepAwake();
+  awake(true);
   render();
 }
 
@@ -75,8 +63,7 @@ function close() {
   clearTimeout(botTimer);
   botTimer = null;
   ses = null;
-  lock?.release().catch(() => {});
-  lock = null;
+  awake(false);
 }
 
 function goHome() {
@@ -102,19 +89,6 @@ function admit(guest, replace) {
   save();
   return true;
 }
-
-// Не даём экрану погаснуть, пока соперник думает.
-let lock = null;
-async function keepAwake() {
-  if (!ses || lock || document.visibilityState !== 'visible') return;
-  try {
-    const l = await navigator.wakeLock.request('screen');
-    if (!ses || lock) { l.release(); return; }
-    lock = l;
-    l.addEventListener('release', () => { if (lock === l) lock = null; });
-  } catch { /* не поддерживается */ }
-}
-document.addEventListener('visibilitychange', keepAwake);
 
 // --- Обмен -----------------------------------------------------------------
 
@@ -178,50 +152,18 @@ function show(name) {
   }
 }
 
-// Пока второй игрок не вошёл
-const LOBBY_TEXT = {
-  waiting: 'Комната готова. Жду второго игрока…',
-  offline: 'Нет связи с сервером игры. Проверь интернет или отключи VPN и блокировщик рекламы. Пробую ещё…',
-};
-const JOIN_TEXT = {
-  connecting: 'Подключаюсь…',
-  nohost: 'Игры с таким кодом нет. Проверь код или создай новую игру.',
-  busy: 'В этой комнате уже играют двое. Создай новую игру.',
-  offline: LOBBY_TEXT.offline,
-};
-// Во время игры
-const NET_TEXT = {
-  connecting: 'Подключаюсь…',
-  offline: 'Нет связи, восстанавливаю…',
-  away: 'Соперник отошёл. Партия сохранена.',
-  nohost: 'Комната закрыта. Создай новую игру.',
-  busy: 'Место занято. Создай новую игру.',
-};
-
 function render() {
   if (!ses) return;
   const { match } = ses;
   const { s, phase, role } = match;
 
   if (!ses.joined && ses.mode !== 'bot') {
-    if (ses.mode === 'host') {
-      // Код показываем, только когда по нему действительно можно войти.
-      const opened = net === 'waiting';
-      $('#code').textContent = opened ? ses.code : '•••••';
-      $('#b-share').disabled = !opened;
-      $('#lobby-status').textContent = LOBBY_TEXT[net] || 'Открываю комнату…';
-      show('lobby');
-    } else {
-      $('#join-title').textContent = 'Вход в игру';
-      $('#join-code').value = ses.code;
-      $('#join-status').textContent = JOIN_TEXT[net] || '';
-      show('join');
-    }
+    show(roomScreen(ses, net));
     return;
   }
 
   const online = ses.mode === 'bot' || !!link?.up;
-    $('#net').textContent = NET_TEXT[net] || '';
+  $('#net').textContent = NET_TEXT[net] || '';
 
   if (s.g !== seen.g) { // началась новая партия
     seen = { g: s.g, log: 0, turn: null };
@@ -283,22 +225,6 @@ function render() {
   banner.classList.toggle('go', go);
 }
 
-function fly(e) {
-  const el = document.createElement('span');
-  el.textContent = e;
-  el.addEventListener('animationend', () => el.remove());
-  $('#fly').replaceChildren(el);
-  play('emoji');
-}
-
-let toastT;
-function toast(text) {
-  $('#toast').textContent = text;
-  $('#toast').hidden = false;
-  clearTimeout(toastT);
-  toastT = setTimeout(() => { $('#toast').hidden = true; }, 2200);
-}
-
 // --- Кнопки ----------------------------------------------------------------
 
 /** Новая игра заменяет сохранённую: незаконченную партию спросим. */
@@ -315,62 +241,25 @@ $('#b-create').onclick = () => {
 $('#b-bot').onclick = () => {
   if (mayReplace()) open({ mode: 'bot', joined: true, match: new Match(0), bot: new Match(1) });
 };
-$('#b-join').onclick = () => {
-  $('#join-title').textContent = 'Введи код игры';
-  $('#join-code').value = '';
-  $('#join-status').textContent = '';
-  show('join');
-  $('#join-code').focus();
-};
-$('#join-code').oninput = (e) => { e.target.value = cleanCode(e.target.value); };
-$('#join-form').onsubmit = (e) => {
-  e.preventDefault();
-  const code = cleanCode($('#join-code').value);
-  if (!isCode(code)) { $('#join-status').textContent = 'В коде 5 букв и цифр.'; return; }
-  $('#join-code').blur();
-  if (load()?.code === code || mayReplace()) join(code);
-};
-document.querySelectorAll('.b-home').forEach((b) => {
-  b.onclick = () => {
+wireRoom({
+  show, load, mayReplace, join,
+  leave() {
     const unused = ses && !ses.joined;
     if (unused) link?.forget();
     close();
     if (unused) store.del(KEY); // комната, куда никто не пришёл
     show('home');
-  };
+  },
+  code: () => ses.code, title: 'Морской бой', invite: 'Сыграем в морской бой?',
 });
 $('.b-exit').onclick = goHome;
-
-$('#b-share').onclick = async () => {
-  const url = `${location.origin}${location.pathname}#r=${ses.code}`;
-  try {
-    if (navigator.share) return await navigator.share({ title: 'Морской бой', text: 'Сыграем в морской бой?', url });
-    await navigator.clipboard.writeText(url);
-    toast('Ссылка скопирована');
-  } catch (e) {
-    if (e.name !== 'AbortError') prompt('Скопируй ссылку:', url);
-  }
-};
 
 $('#b-random').onclick = () => { setup.set(randomFleet()); setup.onChange(setup.ships, true); };
 $('#b-clear').onclick = () => { setup.set(FLEET.map(() => null)); setup.onChange(setup.ships, false); };
 $('#b-ready').onclick = () => { if (ses.match.setReady(setup.ships)) changed(); };
 $('#b-rematch').onclick = () => { if (ses.match.wantRematch()) changed(); };
 
-EMOJI.forEach((e, i) => {
-  const b = document.createElement('button');
-  b.textContent = e;
-  b.onclick = () => {
-    if (!link?.live) return toast('Соперник отошёл');
-    link.emoji(i);
-    fly(e);
-  };
-  $('#emojis').append(b);
-});
-
-const soundButton = $('#b-sound');
-soundButton.classList.toggle('muted', isMuted());
-soundButton.onclick = () => soundButton.classList.toggle('muted', toggleMuted());
+wireCommon(() => link);
 
 // --- Запуск ----------------------------------------------------------------
 
@@ -378,9 +267,8 @@ $('.hero').innerHTML = `${shipSvg({ x: 1, y: -1, len: 4, dir: 'h' })}${shipSvg({
   [0, 1, 2].map((i) => `<path class="wave" d="M${[40, 9, 18][i]} ${[-9, 18, 24][i]}q4 -3 8 0t8 0t8 0t8 0${i ? 't8 0t8 0' : ''}"/>`).join('');
 
 function route() {
-  const code = cleanCode(new URLSearchParams(location.hash.slice(1)).get('r') || '');
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  if (isCode(code)) {
+  const code = roomInHash();
+  if (code) {
     if (load()?.code === code || mayReplace()) return join(code);
     return show('home');
   }

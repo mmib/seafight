@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Шахматы</title>
+<meta name="description" content="Шахматы с пояснениями: для двоих через интернет или против компьютера">
+<meta name="theme-color" content="#dcebf2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c2233" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="chess.css?v=3">
+</head>
+<body data-screen="home">
+
+<main id="home" class="screen menu">
+  <svg class="hero" viewBox="0 0 60 12" aria-hidden="true"></svg>
+  <h1>Шахматы</h1>
+  <div class="stack">
+    <button id="b-resume" class="primary" hidden>Продолжить игру</button>
+    <button id="b-create" class="primary">Создать игру</button>
+    <button id="b-join">Войти по коду</button>
+    <button id="b-bot">Против компьютера</button>
+    <a class="other" href="./">⚓ Морской бой</a>
+  </div>
+</main>
+
+<main id="lobby" class="screen menu">
+  <h2>Отправь ссылку второму игроку</h2>
+  <p>или продиктуй код:</p>
+  <output id="code" class="code"></output>
+  <div class="stack">
+    <button id="b-share" class="primary">Поделиться ссылкой</button>
+    <button class="b-home">В меню</button>
+  </div>
+  <p id="lobby-status" class="status" role="status"></p>
+</main>
+
+<main id="join" class="screen menu">
+  <h2 id="join-title">Введи код игры</h2>
+  <form id="join-form" class="stack">
+    <input id="join-code" class="code" aria-label="Код игры" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+    <button class="primary">Войти</button>
+    <button type="button" class="b-home">В меню</button>
+  </form>
+  <p id="join-status" class="status" role="status"></p>
+</main>
+
+<main id="levels" class="screen menu">
+  <h2>С кем играем?</h2>
+  <div id="level-list" class="stack"></div>
+  <label class="switch"><input id="assist" type="checkbox" checked> <span>Помощник<small>Предупреждает об ошибках и показывает, какие фигуры в опасности</small></span></label>
+  <button class="b-home">В меню</button>
+</main>
+
+<main id="play" class="screen">
+  <header>
+    <button class="b-exit icon" aria-label="В меню"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+    <div id="banner" role="status"></div>
+    <button id="b-sound" class="icon" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+  </header>
+  <p id="net" role="status"></p>
+  <div id="table">
+    <div id="field">
+      <div id="lost-top" class="lost"></div>
+      <div id="board"></div>
+      <div id="lost-bottom" class="lost"></div>
+    </div>
+    <div id="panel">
+      <div id="coach">
+        <div id="notes" aria-live="polite"></div>
+        <button id="b-voice" class="icon" aria-label="Голос тренера" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4Z"/><path class="on" d="M8 9h8M8 12h5"/><path class="off" d="m9.5 8 5 5m0-5-5 5"/></svg></button>
+      </div>
+      <div id="ask" hidden></div>
+      <div id="tools">
+        <button id="b-hint">💡 Подскажи</button>
+        <button id="b-undo">↩ Вернуть ход</button>
+        <button id="b-resign">Сдаться</button>
+      </div>
+      <div id="emojis" aria-label="Отправить смайлик"></div>
+      <div id="result">
+        <p id="score"></p>
+        <button id="b-rematch" class="primary">Ещё раз</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast" role="status" hidden></div>
+<div id="fly" aria-hidden="true"></div>
+
+<script type="module" src="js/chess/main.js?v=3"></script>
+</body>
+</html>

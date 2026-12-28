@@ -1,0 +1,69 @@
+/* Шахматы: дополнение к style.css */
+:root { --light: #f2f8fb; --dark: #8fb6cb; --white: #fff; --black: #1d3d52; --edge: #12354b; --mark: #f2c14e; }
+@media (prefers-color-scheme: dark) {
+  :root { --light: #a9c7d6; --dark: #52809b; --white: #fff; --black: #0f2636; --edge: #081823; }
+}
+
+body[data-screen="levels"] #levels { display: flex; }
+body[data-screen="play"] #play { display: flex; flex-direction: column; height: 100dvh; gap: 6px; }
+
+/* Выбор соперника */
+.level { display: flex; align-items: center; gap: 14px; text-align: left; padding: 8px 16px; }
+.level i { font-style: normal; font-size: 34px; line-height: 1; }
+small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
+.switch { display: flex; align-items: center; gap: 12px; width: min(300px, 86vw); text-align: left; font-weight: 600; cursor: pointer; }
+.switch input { flex: none; width: 26px; height: 26px; accent-color: var(--accent); }
+
+/* Доска */
+#table { --b: min(100vw - 16px, 100dvh - 318px, 760px); flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#field { width: max(var(--b), 200px); }
+#board svg { width: 100%; border-radius: 8px; overflow: visible; }
+.light { fill: var(--light); }
+.dark { fill: var(--dark); }
+#board text { font-size: 2.3px; font-weight: 700; }
+.on-light { fill: #5b8399; }
+.on-dark { fill: #fff; }
+.piece { stroke: var(--edge); stroke-width: .32; stroke-linejoin: round; stroke-linecap: round; }
+.piece.white { fill: var(--white); }
+.piece.black { fill: var(--black); }
+.piece .line { fill: none; }
+.piece .plus { fill: none; stroke-width: .7; }
+.piece .ink { fill: var(--edge); stroke: none; }
+.piece.black { stroke: #dcebf2; stroke-width: .22; }
+.piece.black .plus { stroke: var(--black); stroke-width: .7; }
+.piece.black .ink { fill: #fff; }
+.last { fill: var(--mark); stroke: none; opacity: .5; }
+.sel { fill: var(--ok); opacity: .5; }
+.check { fill: var(--bad); opacity: .65; }
+.danger { fill: none; stroke: #e8590c; stroke-width: .9; stroke-dasharray: 2.4 1.4; }
+#board .focus { fill: none; stroke: #a3195b; stroke-width: 1; }
+.dot { fill: var(--ok); stroke: #fff; stroke-width: .3; }
+.take { fill: none; stroke: var(--ok); stroke-width: 1; }
+.drop { fill: none; stroke: var(--ok); stroke-width: .9; }
+.arrow { fill: #a3195b; stroke: #fff; stroke-width: .3; opacity: .85; pointer-events: none; }
+.lifted { pointer-events: none; }
+.lost { display: flex; align-items: center; height: 26px; }
+.lost svg { width: 20px; height: 22px; margin-right: -5px; }
+.lost b { margin-left: 12px; font-size: 14px; color: var(--soft); }
+
+/* Тренер и кнопки */
+#panel { width: 100%; max-width: 560px; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#coach { display: flex; align-items: flex-start; gap: 4px; min-height: 92px; padding: 8px 4px 8px 14px; border-radius: 12px; background: var(--sea); border: 1.5px solid var(--line); overflow: auto; }
+#coach.alert { border-color: var(--accent); }
+#notes { flex: 1; align-self: center; display: grid; gap: 4px; }
+#notes b { color: var(--accent); }
+#tools, #ask { display: flex; gap: 8px; }
+#tools button, #ask button { flex: 1; padding: 8px 6px; }
+#ask .pick { padding: 4px; display: grid; place-items: center; }
+#ask .pick svg { height: 44px; }
+#play #emojis { grid-template-columns: repeat(6, 1fr); }
+
+@media (orientation: landscape) {
+  #table { --b: min(100dvh - 138px, 100vw - 300px); flex-direction: row; justify-content: center; align-items: center; gap: 20px; }
+  #field { flex: none; }
+  #panel { flex: 0 1 340px; width: auto; min-width: 250px; max-height: 100%; }
+  #tools, #ask { flex-wrap: wrap; }
+  #tools button { flex: 1 1 100%; }
+  #ask button:not(.pick) { flex: 1 1 100%; }
+  #play #emojis { grid-template-columns: repeat(3, 1fr); }
+}

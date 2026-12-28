@@ -27,7 +27,7 @@ export const isCode = (s) => s.length === 5 && [...s].every((c) => ALPHABET.incl
 
 export class Link {
   /**
-   * o.role 'host'|'guest', o.code, o.token — id этого устройства;
+   * o.root — корень адресов, свой у каждой игры; o.role 'host'|'guest', o.code, o.token — id этого устройства;
    * o.guest() — id принятого гостя; o.admit(id, isNew) — занять место гостем;
    * o.state() — мой снимок; o.onState(s), o.onEmoji(i), o.onJoined(), o.onStatus(st):
    * connecting | offline | waiting | nohost | busy | away | online
@@ -40,7 +40,7 @@ export class Link {
     this.emojis = new Set();
     this.confirmed = false; // сервер вернул мне мою комнату
     this.room = null;       // комната создателя глазами гостя
-    const t = ROOT + o.code;
+    const t = (o.root || ROOT) + o.code;
     this.t = { host: `${t}/h`, guest: `${t}/g/`, liveHost: `${t}/lh`, liveGuest: `${t}/lg/` };
     const topics = this.host
       ? [this.t.host, `${this.t.guest}+`, `${this.t.liveGuest}+`]
