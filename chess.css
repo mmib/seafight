@@ -54,6 +54,7 @@ small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
 #notes b { color: var(--accent); }
 #tools, #ask { display: flex; gap: 8px; }
 #tools button, #ask button { flex: 1; padding: 8px 6px; }
+#b-turn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #ask .pick { padding: 4px; display: grid; place-items: center; }
 #ask .pick svg { height: 44px; }
 #play #emojis { grid-template-columns: repeat(6, 1fr); }

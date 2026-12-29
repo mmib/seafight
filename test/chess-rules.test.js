@@ -105,3 +105,29 @@ test('чужой недопустимый ход и мусор отбрасыв�
   for (const bad of [null, {}, { g: 1, moves: ['e2e5'], white: 0 }, { g: 1, moves: [5], white: 0 }, { g: 1, moves: [null] }]) g.receive(bad);
   assert.deepEqual(g.s.moves, []);
 });
+
+test('вдвоём на одном экране', () => {
+  let g = new ChessMatch(0, null, 0, true);
+  const go = (line) => line.split(' ').forEach((u) => { assert.ok(g.myTurn); assert.ok(g.move(u), u); });
+  go('f2f3 e7e5 g2g4');
+  assert.equal(g.mine, 1);
+  assert.ok(g.undo());
+  assert.deepEqual(g.s.moves, ['f2f3', 'e7e5'], 'возвращается один ход');
+  assert.equal(g.mine, 0);
+  go('g2g4 d8h4');
+  assert.deepEqual(g.result, { kind: 'mate', winner: 1 });
+  assert.deepEqual(g.s.score, [0, 1, 0]);
+  assert.ok(g.undo());
+  assert.equal(g.over, false);
+  assert.deepEqual(g.s.score, [0, 0, 0]);
+  g = new ChessMatch(0, JSON.parse(JSON.stringify(g.s)), 0, true); // перезагрузка
+  go('resign');
+  assert.equal(g.result.winner, 0, 'чёрные сдались');
+  g.next();
+  assert.equal(g.s.white, 0, 'цвета не меняются');
+  go('e2e4 e7e5 resign');
+  assert.equal(g.result.winner, 1, 'белые сдались');
+  assert.deepEqual(g.s.score, [1, 1, 0]);
+  while (g.canUndo) g.undo();
+  assert.equal(g.s.moves.length, 0);
+});

@@ -5,6 +5,7 @@ import { Link, newCode } from './relay.js';
 import { Board, Setup, shipSvg, fleetSvg } from './ui.js';
 import { play } from './sound.js';
 import { $, EMOJI, store, token, toast, fly, awake, roomScreen, wireRoom, wireCommon, roomInHash, NET_TEXT } from './common.js';
+import { offline } from './offline.js';
 
 const KEY = 'seafight:session';
 
@@ -144,11 +145,14 @@ const setup = new Setup($('#setup-board'), (ships, moved) => {
   render();
 });
 
+const updateSite = offline({ idle: () => !ses && screen === 'home' });
+
 function show(name) {
   screen = name;
   document.body.dataset.screen = name;
   if (name === 'home') {
     $('#b-resume').hidden = !load();
+    updateSite();
   }
 }
 

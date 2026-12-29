@@ -8,18 +8,22 @@ import { speak, hush, hasVoice, isVoiceOn, toggleVoice, onVoices, isSpeaking } f
 import { Link, newCode } from '../relay.js';
 import { play } from '../sound.js';
 import { $, EMOJI, store, token, toast, fly, awake, roomScreen, wireRoom, wireCommon, roomInHash, NET_TEXT } from '../common.js';
+import { offline } from '../offline.js';
 
 const KEY = 'chess:session';
 const ASSIST = 'chess:assist';
+const TURN = 'chess:turn';
+const SIDE = ['Белые', 'Чёрные'];
 const ROOT = 'mb-chess/1/';
 const choose = makeChoose(store);
 
-// Факты звучат редко: только после хода соперника, не раньше 12-го полухода,
+// Факты звучат редко: только после хода соперника (на общем экране — любого), не раньше 12-го полухода,
 // не чаще раза в 24 полухода и не больше двух за партию.
 const FACT_FROM = 12, FACT_GAP = 24, FACT_MAX = 2;
 
 /**
- * Текущая игра: {mode: 'host'|'guest'|'bot', code, guest, joined, match, level, assist, facts}
+ * Текущая игра: {mode: 'host'|'guest'|'bot'|'local', code, guest, joined, match, level, assist, facts}
+ * local — вдвоём на одном экране.
  * facts — рассказанные в этой партии факты: {g, list: [{n, u, text}]}
  */
 let ses = null;
@@ -69,6 +73,10 @@ async function runHere(id) {
 
 // --- Начало и конец игры ---------------------------------------------------
 
+const linked = (s) => s.mode === 'host' || s.mode === 'guest';
+/** Мой ли это ход. На общем экране все ходы свои. */
+const own = (i) => ses.mode === 'local' || i % 2 === ses.match.mine;
+
 function save() {
   if (!ses) return;
   const { mode, code, guest, joined, level, assist, facts } = ses;
@@ -77,8 +85,8 @@ function save() {
 
 function load() {
   const d = store.get(KEY);
-  if (!Array.isArray(d?.match?.moves) || !['host', 'guest', 'bot'].includes(d.mode)) return null;
-  return { ...d, match: new ChessMatch(d.mode === 'guest' ? 1 : 0, d.match) };
+  if (!Array.isArray(d?.match?.moves) || !['host', 'guest', 'bot', 'local'].includes(d.mode)) return null;
+  return { ...d, match: new ChessMatch(d.mode === 'guest' ? 1 : 0, d.match, 0, d.mode === 'local') };
 }
 
 function open(s) {
@@ -88,7 +96,7 @@ function open(s) {
   seen = null;
   said.clear();
   save();
-  if (ses.mode !== 'bot') {
+  if (linked(ses)) {
     link = new Link({
       root: ROOT, role: ses.mode, code: ses.code, token,
       guest: () => ses.guest, admit,
@@ -244,8 +252,10 @@ function noteFor(i) {
 function makeNote(i) {
   const { match } = ses;
   const u = match.s.moves[i];
-  const mine = i % 2 === match.mine;
-  const who = mine ? 'Твой ход' : 'Соперник';
+  const mine = own(i);
+  const local = ses.mode === 'local';
+  const who = local ? SIDE[i % 2] : mine ? 'Твой ход' : 'Соперник';
+  if (u === 'resign' && local) return { who, mine, text: i % 2 ? 'Чёрные сдались. Победили белые!' : 'Белые сдались. Победили чёрные!', squares: [], big: true };
   if (u === 'resign') return { who, mine, text: mine ? 'Партия окончена. В следующий раз получится!' : 'Соперник сдался. Победа!', squares: [], big: true };
   if (ses.facts?.g !== match.s.g) ses.facts = { g: match.s.g, list: [] };
   const { list } = ses.facts;
@@ -258,7 +268,7 @@ function makeNote(i) {
     moves: match.s.moves.slice(0, i + 1),
     result: i === match.s.moves.length - 1 ? match.result : null,
     mine, hints: ses.mode === 'bot', choose,
-    fact: !mine && n >= FACT_FROM && list.length < FACT_MAX && list.every((x) => n - x.n >= FACT_GAP),
+    fact: (!mine || local) && n >= FACT_FROM && list.length < FACT_MAX && list.every((x) => n - x.n >= FACT_GAP),
   });
   if (c?.fact) { list.push({ n, u, text: c.text }); save(); }
   return c && { who: c.fact ? 'Интересно' : who, mine, ...c };
@@ -267,7 +277,7 @@ function makeNote(i) {
 function updateNotes() {
   const n = ses.match.s.moves.length;
   // Мой последний ход и ответ на него
-  const start = n && (n - 1) % 2 !== ses.match.mine ? n - 2 : n - 1;
+  const start = n && !own(n - 1) ? n - 2 : n - 1;
   notes = [];
   for (let i = Math.max(0, start); i < n; i++) { const x = noteFor(i); if (x) notes.push({ ...x, i }); }
 }
@@ -276,9 +286,14 @@ function updateNotes() {
 
 const board = new Board($('#board'), chosen);
 
+const updateSite = offline({
+  ready: () => { $('#offline').hidden = false; },
+  idle: () => !ses && document.body.dataset.screen === 'home',
+});
+
 function show(name) {
   document.body.dataset.screen = name;
-  if (name === 'home') $('#b-resume').hidden = !load();
+  if (name === 'home') { $('#b-resume').hidden = !load(); updateSite(); }
 }
 
 function lost(pos, c) {
@@ -296,13 +311,14 @@ function setHtml(el, h) { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHT
 
 function render() {
   if (!ses) return;
-  if (!ses.joined && ses.mode !== 'bot') return show(roomScreen(ses, net));
+  if (!ses.joined && linked(ses)) return show(roomScreen(ses, net));
 
   const { match } = ses;
   const { s, result, mine } = match;
   const bot = ses.mode === 'bot';
+  const local = ses.mode === 'local';
   const over = match.over;
-  const online = bot || !!link?.up;
+  const online = !link || link.up;
   $('#net').textContent = NET_TEXT[net] || '';
 
   // Что нового с прошлого раза
@@ -322,11 +338,13 @@ function render() {
   const last = trying ? trying.m : lastUci ? find(hist[hist.length - 2], lastUci) : null;
   const note = notes.at(-1);
   // Движение показываем один раз: проверяемый ход уже стоит на доске, перетащенный тоже.
-  let slide = added === 1 && s.moves[n - 1] !== 'resign' && ((n - 1) % 2 !== mine || !(dragged || (bot && ses.assist)));
+  let slide = added === 1 && s.moves[n - 1] !== 'resign' && (!own(n - 1) || !(dragged || (bot && ses.assist)));
   if (trying && !trying.shown) { slide = !dragged; trying.shown = true; }
+  const turning = store.get(TURN) === true;
+  const low = local ? (turning ? pos.turn : 0) : mine; // чей цвет внизу
   board.update({
     pos, last,
-    flip: mine === 1,
+    flip: low === 1,
     moves: match.myTurn && online && !trying && !choosing ? legal(match.pos) : [],
     check: inCheck(pos) ? pos.k[pos.turn] : -1,
     danger: bot && ses.assist && match.myTurn && !trying ? danger(match.pos, mine).map((x) => x.s) : [],
@@ -335,17 +353,17 @@ function render() {
     slide,
   });
 
-  const rows = [lost(pos, mine), lost(pos, 1 - mine)];
-  const diff = worth(pos, mine) - worth(pos, 1 - mine);
+  const rows = [lost(pos, low), lost(pos, 1 - low)];
+  const diff = worth(pos, low) - worth(pos, 1 - low);
   const plus = (d) => (d > 0 ? `<b>+${d}</b>` : '');
   setHtml($('#lost-top'), rows[0].map(pieceIcon).join('') + plus(-diff));
   setHtml($('#lost-bottom'), rows[1].map(pieceIcon).join('') + plus(diff));
 
   // Заголовок
-  const won = over && result.winner === match.role;
+  const won = over && (local ? result.winner !== null : result.winner === match.role);
   const foe = bot ? LEVELS[ses.level] : null;
-  const text = over ? (result.winner === null ? 'Ничья' : won ? 'Победа!' : 'Поражение')
-    : match.myTurn ? 'Твой ход' : foe ? `${foe.icon} ${foe.name} думает…` : 'Ход соперника';
+  const text = over ? (result.winner === null ? 'Ничья' : local ? `Победили ${SIDE[result.winner].toLowerCase()}!` : won ? 'Победа!' : 'Поражение')
+    : local ? `Ход ${mine ? 'чёрных' : 'белых'}` : match.myTurn ? 'Твой ход' : foe ? `${foe.icon} ${foe.name} думает…` : 'Ход соперника';
   if ($('#banner').textContent !== text) $('#banner').textContent = text;
   $('#banner').classList.toggle('go', over ? won : match.myTurn);
 
@@ -356,7 +374,7 @@ function render() {
   else if (tip) lines = [{ who: 'Подсказка', text: tip.text }];
   else if (tipBusy) lines = [{ who: 'Подсказка', text: 'Сейчас подумаю…' }];
   else if (notes.length) lines = notes;
-  else if (!n) lines = [{ who: 'Начинаем!', text: mine ? 'У тебя чёрные фигуры. Белые ходят первыми.' : 'У тебя белые фигуры, они ходят первыми. Нажми на фигуру, и увидишь её ходы.' }];
+  else if (!n) lines = [{ who: 'Начинаем!', text: local ? 'Белые ходят первыми. Нажми на фигуру, и увидишь её ходы.' : mine ? 'У тебя чёрные фигуры. Белые ходят первыми.' : 'У тебя белые фигуры, они ходят первыми. Нажми на фигуру, и увидишь её ходы.' }];
   else lines = [];
   setHtml($('#notes'), lines.map((x) => `<p><b>${x.who}${x.who.endsWith('!') ? '' : ':'}</b> ${x.text}</p>`).join(''));
   $('#coach').classList.toggle('alert', !!trying?.warn);
@@ -368,19 +386,22 @@ function render() {
     $('#ask').replaceChildren(...askButtons(asking));
   }
   $('#ask').hidden = !asking;
-  $('#tools').hidden = !!asking || (over && !bot);
+  $('#tools').hidden = !!asking || (over && !!link);
   $('#b-hint').hidden = !bot || over;
   $('#b-hint').disabled = !match.myTurn || !!trying || tipBusy || tip?.stage === 2;
   $('#b-hint').textContent = tip?.stage === 1 ? '💡 Покажи ход' : '💡 Подскажи';
-  $('#b-undo').hidden = !bot;
+  $('#b-undo').hidden = !!link;
+  $('#b-turn').hidden = !local;
+  $('#b-turn').setAttribute('aria-pressed', turning);
   $('#b-undo').disabled = !match.canUndo || !!trying;
   $('#b-resign').hidden = bot || over;
   $('#b-resign').disabled = !match.myTurn || !online || n < 2;
-  $('#emojis').hidden = bot || over;
+  $('#emojis').hidden = !link || over;
   $('#result').hidden = !over;
   if (over) {
-    const [me, foeScore, draws] = [s.score[match.role], s.score[1 - match.role], s.score[2]];
-    $('#score').textContent = `Я ${me} : ${foeScore} ${foe ? foe.name : 'Соперник'}${draws ? `, ничьих: ${draws}` : ''}`;
+    const draw = s.score[2] ? `, ничьих: ${s.score[2]}` : '';
+    const [me, foeScore] = [s.score[match.role], s.score[1 - match.role]];
+    $('#score').textContent = (local ? `Белые ${me} : ${foeScore} Чёрные` : `Я ${me} : ${foeScore} ${foe ? foe.name : 'Соперник'}`) + draw;
     $('#b-rematch').disabled = s.rematch;
     $('#b-rematch').textContent = s.rematch ? 'Жду соперника…' : s.oppRematch ? 'Соперник хочет реванш!' : 'Ещё раз';
   }
@@ -394,14 +415,13 @@ function announce(added, won) {
   const { match } = ses;
   const { hist, result, over } = match;
   const n = match.s.moves.length;
-  const by = (i) => i % 2 === match.mine;
   if (match.s.moves[n - 1] !== 'resign') {
     const count = (p) => p.b.reduce((a, x) => a + (x ? 1 : 0), 0);
     const ate = count(hist[hist.length - 2]) !== count(match.pos);
     play(inCheck(match.pos) && !over ? 'check' : ate ? 'capture' : 'move');
   }
   if (over) setTimeout(() => play(result.winner === null ? 'turn' : won ? 'win' : 'lose'), 500);
-  for (const x of notes) if (x.i >= n - added) speak(x.text, by(x.i));
+  for (const x of notes) if (x.i >= n - added) speak(x.text, own(x.i));
 }
 
 function askButtons(kind) {
@@ -434,7 +454,7 @@ function askButtons(kind) {
 
 function mayReplace() {
   const old = load();
-  return !old || old.mode === 'bot' || !old.joined ||
+  return !old || old.mode === 'bot' || !old.joined || (old.mode === 'local' && !old.match.s.moves.length) ||
     confirm('Начать новую игру? Прошлая игра и её счёт пропадут.');
 }
 
@@ -443,6 +463,9 @@ $('#b-create').onclick = () => {
   if (mayReplace()) open({ mode: 'host', code: newCode(), guest: null, joined: false, match: new ChessMatch(0) });
 };
 $('#b-bot').onclick = () => show('levels');
+$('#b-local').onclick = () => {
+  if (mayReplace()) open({ mode: 'local', joined: true, match: new ChessMatch(0, null, 0, true) });
+};
 $('#assist').checked = store.get(ASSIST) !== false;
 $('#assist').onchange = (e) => store.set(ASSIST, e.target.checked);
 LEVELS.forEach((l, level) => {
@@ -475,11 +498,13 @@ $('#b-undo').onclick = () => {
   play('place');
   changed();
 };
+$('#b-turn').onclick = () => { store.set(TURN, store.get(TURN) !== true); render(); };
 $('#b-resign').onclick = () => {
-  if (ses.match.myTurn && confirm('Сдаться и закончить партию?') && ses?.match.move('resign')) changed();
+  const text = ses.mode === 'local' ? `${SIDE[ses.match.mine]} сдаются?` : 'Сдаться и закончить партию?';
+  if (ses.match.myTurn && confirm(text) && ses?.match.move('resign')) changed();
 };
 $('#b-rematch').onclick = () => {
-  if (ses.mode === 'bot') ses.match.next(); else if (!ses.match.wantRematch()) return;
+  if (!link) ses.match.next(); else if (!ses.match.wantRematch()) return;
   changed();
 };
 

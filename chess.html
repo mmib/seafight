@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Шахматы</title>
-<meta name="description" content="Шахматы с пояснениями: для двоих через интернет или против компьютера">
+<meta name="description" content="Шахматы с пояснениями: для двоих через интернет или на одном экране, а также против компьютера">
 <meta name="theme-color" content="#dcebf2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c2233" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="chess.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css?v=3">
@@ -23,8 +24,10 @@
     <button id="b-create" class="primary">Создать игру</button>
     <button id="b-join">Войти по коду</button>
     <button id="b-bot">Против компьютера</button>
+    <button id="b-local">Вдвоём на одном экране</button>
     <a class="other" href="./">⚓ Морской бой</a>
   </div>
+  <p id="offline" class="status" hidden>✓ Готово к игре без интернета</p>
 </main>
 
 <main id="lobby" class="screen menu">
@@ -77,6 +80,7 @@
       <div id="tools">
         <button id="b-hint">💡 Подскажи</button>
         <button id="b-undo">↩ Вернуть ход</button>
+        <button id="b-turn" aria-pressed="false">🔄 Поворот</button>
         <button id="b-resign">Сдаться</button>
       </div>
       <div id="emojis" aria-label="Отправить смайлик"></div>

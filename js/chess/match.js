@@ -9,9 +9,13 @@ import { START, parseFen, legal, find, play, key, inCheck, bare, toUci } from '.
 const fresh = (g, white, score) => ({ g, white, score, moves: [], rematch: false, oppRematch: false });
 
 export class ChessMatch {
-  /** role: 0 — создатель комнаты (или игрок против компьютера), 1 — гость. white — чья роль белые. */
-  constructor(role, saved, white = Math.random() < 0.5 ? 0 : 1) {
+  /**
+   * role: 0 — создатель комнаты (или игрок против компьютера), 1 — гость. white — чья роль белые.
+   * local — играют вдвоём на одном экране: «я» — тот, чей ход; роль 0 всегда белые.
+   */
+  constructor(role, saved, white = Math.random() < 0.5 ? 0 : 1, local = false) {
     this.role = role;
+    this.local = local;
     this.s = saved || fresh(1, white, [0, 0, 0]);
     this._replay();
   }
@@ -40,7 +44,7 @@ export class ChessMatch {
 
   get pos() { return this.hist[this.hist.length - 1]; }
   /** Цвет игрока: 0 — белые, 1 — чёрные. */
-  get mine() { return this.role === this.s.white ? 0 : 1; }
+  get mine() { return this.local ? this.pos.turn : this.role === this.s.white ? 0 : 1; }
   get over() { return !!this.result; }
   get myTurn() { return !this.over && this.pos.turn === this.mine; }
   repeats(pos) { return this.keys.includes(key(pos)); }
@@ -73,13 +77,14 @@ export class ChessMatch {
   /** Ход компьютера. */
   reply(m) { return !this.over && !this.myTurn && this._append(toUci(m)); }
 
-  /** Вернуть свой последний ход (вместе с ответом). Только против компьютера. */
-  get canUndo() { return this.s.moves.length > this.mine; }
+  /** Вернуть свой последний ход вместе с ответом, а на общем экране — просто последний ход. */
+  get canUndo() { return this.s.moves.length > (this.local ? 0 : this.mine); }
   undo() {
     if (!this.canUndo) return false;
     if (this.result) this.s.score[this.result.winner ?? 2]--;
     const { moves } = this.s;
-    do moves.pop(); while (moves.length % 2 !== this.mine);
+    const { mine } = this;
+    do moves.pop(); while (!this.local && moves.length % 2 !== mine);
     this._replay();
     return true;
   }
@@ -91,9 +96,9 @@ export class ChessMatch {
     return true;
   }
 
-  /** Новая партия, цвета меняются. */
+  /** Новая партия, цвета меняются (на общем экране остаются). */
   next() {
-    this.s = fresh(this.s.g + 1, 1 - this.s.white, this.s.score);
+    this.s = fresh(this.s.g + 1, this.local ? 0 : 1 - this.s.white, this.s.score);
     this._replay();
   }
 
