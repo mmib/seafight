@@ -2,6 +2,7 @@ import { K, legal, find, play as playMove, toUci, promo, from, type, color, inCh
 import { ChessMatch } from './match.js';
 import { LEVELS, VALUE } from './engine.js';
 import { comment, danger, hintText, warning } from './coach.js';
+import { makeChoose } from './deck.js';
 import { Board, pieceIcon, pieceSvg } from './ui.js';
 import { speak, hush, hasVoice, isVoiceOn, toggleVoice, onVoices, isSpeaking } from './speech.js';
 import { Link, newCode } from '../relay.js';
@@ -11,16 +12,25 @@ import { $, EMOJI, store, token, toast, fly, awake, roomScreen, wireRoom, wireCo
 const KEY = 'chess:session';
 const ASSIST = 'chess:assist';
 const ROOT = 'mb-chess/1/';
+const choose = makeChoose(store);
 
-/** Текущая игра: {mode: 'host'|'guest'|'bot', code, guest, joined, match, level, assist} */
+// Факты звучат редко: только после хода соперника, не раньше 12-го полухода,
+// не чаще раза в 24 полухода и не больше двух за партию.
+const FACT_FROM = 12, FACT_GAP = 24, FACT_MAX = 2;
+
+/**
+ * Текущая игра: {mode: 'host'|'guest'|'bot', code, guest, joined, match, level, assist, facts}
+ * facts — рассказанные в этой партии факты: {g, list: [{n, u, text}]}
+ */
 let ses = null;
 let link = null;
 let net = '';
 let seen = null;       // {g, n}: какая часть партии уже показана
 let notes = [];        // пояснения: [{who, text, squares}]
+const said = new Map(); // готовые пояснения, чтобы текст не менялся после показа
 let trying = null;     // мой ход, который проверяет помощник: {m, warn}
 let choosing = null;   // варианты превращения
-let tip = null;        // подсказка: {m, stage}
+let tip = null;        // подсказка: {m, stage, text}
 let tipBusy = false;
 let botWait = null;    // пока соперник думает
 let dragged = false;
@@ -61,8 +71,8 @@ async function runHere(id) {
 
 function save() {
   if (!ses) return;
-  const { mode, code, guest, joined, level, assist } = ses;
-  store.set(KEY, { mode, code, guest, joined, level, assist, match: ses.match.s });
+  const { mode, code, guest, joined, level, assist, facts } = ses;
+  store.set(KEY, { mode, code, guest, joined, level, assist, facts, match: ses.match.s });
 }
 
 function load() {
@@ -76,6 +86,7 @@ function open(s) {
   ses = s;
   net = '';
   seen = null;
+  said.clear();
   save();
   if (ses.mode !== 'bot') {
     link = new Link({
@@ -190,7 +201,7 @@ async function attempt(m) {
   render();
   const bad = await ask({ kind: 'check', moves: [...moves], uci: toUci(m) });
   if (trying !== t || !same(s, moves.length, g)) return;
-  t.warn = warning(pos, m, bad);
+  t.warn = warning(pos, m, bad, choose);
   if (!t.warn) return commit(m);
   speak(`${t.warn.text} Точно так пойти?`, true);
   render();
@@ -204,38 +215,53 @@ async function askHint() {
   const s = ses;
   if (!s.match.myTurn || trying || tipBusy) return;
   choosing = null;
-  if (tip) {
-    tip = { ...tip, stage: 2 };
-  } else {
+  let m = tip?.m;
+  const stage = tip ? 2 : 1;
+  if (!tip) {
     const { g, moves } = s.match.s;
     const n = moves.length;
     tipBusy = true;
     render();
-    const m = await ask({ kind: 'hint', moves: [...moves] });
+    m = await ask({ kind: 'hint', moves: [...moves] });
     tipBusy = false;
     if (!same(s, n, g) || trying || choosing || m === null) { render(); return; }
-    tip = { m, stage: 1 };
   }
-  speak(hintText(s.match.pos, tip.m, tip.stage), true);
+  tip = { m, stage, text: hintText(s.match.pos, m, stage, choose) };
+  speak(tip.text, true);
   render();
 }
 
 // --- Пояснения -------------------------------------------------------------
 
+/** Пояснение к ходу i. Выбирается один раз: дальше на экране тот же текст, что прозвучал. */
 function noteFor(i) {
+  const { g, moves } = ses.match.s;
+  const key = `${g}:${moves.slice(0, i + 1)}`;
+  if (!said.has(key)) said.set(key, makeNote(i));
+  return said.get(key);
+}
+
+function makeNote(i) {
   const { match } = ses;
   const u = match.s.moves[i];
   const mine = i % 2 === match.mine;
   const who = mine ? 'Твой ход' : 'Соперник';
   if (u === 'resign') return { who, mine, text: mine ? 'Партия окончена. В следующий раз получится!' : 'Соперник сдался. Победа!', squares: [], big: true };
+  if (ses.facts?.g !== match.s.g) ses.facts = { g: match.s.g, list: [] };
+  const { list } = ses.facts;
+  const n = i + 1;
+  const told = list.find((x) => x.n === n && x.u === u); // страницу перезагрузили
+  if (told) return { who: 'Интересно', mine, text: told.text, squares: [], big: true };
   const before = match.hist[i];
   const c = comment({
     before, m: find(before, u), after: match.hist[i + 1],
     moves: match.s.moves.slice(0, i + 1),
     result: i === match.s.moves.length - 1 ? match.result : null,
-    mine, hints: ses.mode === 'bot',
+    mine, hints: ses.mode === 'bot', choose,
+    fact: !mine && n >= FACT_FROM && list.length < FACT_MAX && list.every((x) => n - x.n >= FACT_GAP),
   });
-  return c && { who, mine, ...c };
+  if (c?.fact) { list.push({ n, u, text: c.text }); save(); }
+  return c && { who: c.fact ? 'Интересно' : who, mine, ...c };
 }
 
 function updateNotes() {
@@ -327,7 +353,7 @@ function render() {
   let lines;
   if (trying?.warn) lines = [{ who: 'Подумай', text: `${trying.warn.text} Точно так пойти?` }];
   else if (choosing) lines = [{ who: 'Пешка дошла до края!', text: 'В кого она превратится?' }];
-  else if (tip) lines = [{ who: 'Подсказка', text: hintText(match.pos, tip.m, tip.stage) }];
+  else if (tip) lines = [{ who: 'Подсказка', text: tip.text }];
   else if (tipBusy) lines = [{ who: 'Подсказка', text: 'Сейчас подумаю…' }];
   else if (notes.length) lines = notes;
   else if (!n) lines = [{ who: 'Начинаем!', text: mine ? 'У тебя чёрные фигуры. Белые ходят первыми.' : 'У тебя белые фигуры, они ходят первыми. Нажми на фигуру, и увидишь её ходы.' }];
